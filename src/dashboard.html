@@ -1,0 +1,545 @@
+<!DOCTYPE html>
+<!--
+  vps-pulse-monitor dashboard
+  Served by src/web.py. One file, no external requests (fonts, CDNs, trackers).
+  Created by : @Nathan
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Pulse</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M1 17h8l3-8 5 15 3-7h11' fill='none' stroke='%23c0182f' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<style nonce="{{NONCE}}">
+  :root {
+    --paper: #fffbfa;
+    --grid-minor: #f7e6e6;
+    --grid-major: #edcdcd;
+    --ink: #20232b;
+    --ink-soft: #596070;
+    --rule: #e6d3d3;
+    --ok: #0e7c66;
+    --warn: #b45309;
+    --down: #c0182f;
+    --idle: #8a8f9c;
+    --serif: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
+    --sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+    color-scheme: light dark;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --paper: #12161c;
+      --grid-minor: #19202a;
+      --grid-major: #243040;
+      --ink: #e8eaf0;
+      --ink-soft: #9ba4b3;
+      --rule: #2a3442;
+      --ok: #4fd1a5;
+      --warn: #f2b14c;
+      --down: #ff6b7d;
+      --idle: #7b8494;
+    }
+  }
+
+  * { box-sizing: border-box; }
+  html { background: var(--paper); }
+  body {
+    margin: 0;
+    color: var(--ink);
+    background: var(--paper);
+    font: 0.9375rem/1.5 var(--sans);
+    -webkit-font-smoothing: antialiased;
+  }
+  .page { max-width: 68rem; margin: 0 auto; padding: 2rem 1.25rem 4rem; }
+
+  /* ---------- masthead ---------- */
+  .masthead { display: grid; grid-template-columns: 1fr auto; gap: 0.5rem 1.5rem; align-items: end; }
+  h1 {
+    margin: 0;
+    font: 600 2.25rem/1.1 var(--serif);
+    letter-spacing: -0.01em;
+    overflow-wrap: anywhere;
+  }
+  .controls { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; justify-content: flex-end; }
+  .segmented { display: inline-flex; border: 1px solid var(--rule); border-radius: 6px; overflow: hidden; }
+  button {
+    font: inherit;
+    color: var(--ink);
+    background: transparent;
+    border: 0;
+    padding: 0.4rem 0.8rem;
+    cursor: pointer;
+  }
+  .segmented button + button { border-left: 1px solid var(--rule); }
+  button[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
+  button:hover:not([aria-pressed="true"]) { background: var(--grid-minor); }
+  .ghost { border: 1px solid var(--rule); border-radius: 6px; }
+  button:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+
+  .rhythm {
+    margin-top: 1rem;
+    height: 4.5rem;
+    border-block: 1px solid var(--rule);
+    background-color: var(--paper);
+    background-image:
+      linear-gradient(var(--grid-major) 1px, transparent 1px),
+      linear-gradient(90deg, var(--grid-major) 1px, transparent 1px),
+      linear-gradient(var(--grid-minor) 1px, transparent 1px),
+      linear-gradient(90deg, var(--grid-minor) 1px, transparent 1px);
+    background-size: 36px 36px, 36px 36px, 9px 9px, 9px 9px;
+  }
+  .rhythm svg { display: block; width: 100%; height: 100%; }
+  .rhythm path {
+    fill: none;
+    stroke: var(--ink);
+    stroke-width: 2.25;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    vector-effect: non-scaling-stroke;
+  }
+  .rhythm[data-rhythm="irregular"] path { stroke: var(--warn); }
+  .rhythm[data-rhythm="flat"] path { stroke: var(--down); }
+  .rhythm[data-rhythm="idle"] path { stroke: var(--idle); }
+  .rhythm path.draw {
+    stroke-dasharray: 1;
+    stroke-dashoffset: 1;
+    animation: draw 1.4s ease-out forwards;
+  }
+  @keyframes draw { to { stroke-dashoffset: 0; } }
+
+  .verdict { margin: 1rem 0 0; font: 500 1.375rem/1.3 var(--serif); }
+  .meta { margin: 0.25rem 0 0; color: var(--ink-soft); font-size: 0.875rem; }
+  .meta span + span { margin-left: 1.25rem; }
+
+  .problem {
+    margin: 1rem 0 0;
+    padding: 0.75rem 1rem;
+    border-left: 4px solid var(--down);
+    background: var(--grid-minor);
+  }
+  .problem[hidden] { display: none; }
+
+  /* ---------- channels ---------- */
+  .columns, .channel {
+    display: grid;
+    grid-template-columns: minmax(11rem, 17rem) minmax(0, 1fr) 9.5rem;
+    gap: 0 1.5rem;
+  }
+  .columns {
+    margin-top: 2rem;
+    padding: 0 0 0.5rem 1.25rem;
+    color: var(--ink-soft);
+    font-size: 0.8125rem;
+  }
+  .columns span:last-child { text-align: right; }
+  .channels { list-style: none; margin: 0; padding: 0; border-bottom: 1px solid var(--rule); }
+  .channel {
+    --state: var(--idle);
+    align-items: center;
+    padding: 0.9rem 0 0.9rem 1rem;
+    border-top: 1px solid var(--rule);
+    border-left: 4px solid var(--state);
+  }
+  .channel[data-state="ok"] { --state: var(--ok); }
+  .channel[data-state="degraded"] { --state: var(--warn); }
+  .channel[data-state="down"] { --state: var(--down); }
+
+  .who { min-width: 0; }
+  .name { display: block; font-weight: 600; overflow-wrap: anywhere; }
+  .badge { display: block; margin-top: 0.1rem; color: var(--state); font-weight: 600; font-size: 0.875rem; }
+  .note {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    margin-top: 0.15rem;
+    color: var(--ink-soft);
+    font-size: 0.8125rem;
+    overflow-wrap: anywhere;
+  }
+
+  .strip {
+    height: 3.5rem;
+    border: 1px solid var(--rule);
+    background-color: var(--paper);
+    background-image:
+      linear-gradient(var(--grid-major) 1px, transparent 1px),
+      linear-gradient(90deg, var(--grid-major) 1px, transparent 1px),
+      linear-gradient(var(--grid-minor) 1px, transparent 1px),
+      linear-gradient(90deg, var(--grid-minor) 1px, transparent 1px);
+    background-size: 28px 28px, 28px 28px, 7px 7px, 7px 7px;
+  }
+  .strip svg { display: block; width: 100%; height: 100%; }
+  .strip .line { fill: none; stroke: var(--ink); stroke-width: 1.5; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+  .strip .limit { stroke: var(--warn); stroke-width: 1; stroke-dasharray: 4 4; vector-effect: non-scaling-stroke; }
+  .strip .band { fill: var(--down); opacity: 0.22; }
+
+  .reading { text-align: right; }
+  .num { font: 600 2rem/1 var(--serif); font-variant-numeric: lining-nums tabular-nums; }
+  .unit { margin-left: 0.2rem; color: var(--ink-soft); font-size: 0.875rem; }
+  .uptime { display: block; margin-top: 0.3rem; color: var(--ink-soft); font-size: 0.8125rem; }
+
+  .empty { padding: 2rem 0 2rem 1.25rem; color: var(--ink-soft); }
+
+  @media (max-width: 44rem) {
+    h1 { font-size: 1.75rem; }
+    .masthead { grid-template-columns: 1fr; }
+    .controls { justify-content: flex-start; }
+    .columns { display: none; }
+    .channel { grid-template-columns: 1fr auto; grid-template-areas: "who reading" "strip strip"; gap: 0.75rem 1rem; padding-right: 0; }
+    .who { grid-area: who; }
+    .reading { grid-area: reading; }
+    .strip { grid-area: strip; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .rhythm path.draw { animation: none; stroke-dashoffset: 0; }
+  }
+</style>
+</head>
+<body>
+<main class="page">
+  <header class="masthead">
+    <h1 id="host">Pulse</h1>
+    <div class="controls">
+      <div class="segmented" role="group" aria-label="Time range">
+        <button type="button" data-hours="1" aria-pressed="true">1 h</button>
+        <button type="button" data-hours="6" aria-pressed="false">6 h</button>
+        <button type="button" data-hours="24" aria-pressed="false">24 h</button>
+      </div>
+      <button type="button" id="pause" class="ghost">Pause updates</button>
+    </div>
+  </header>
+
+  <div class="rhythm" id="rhythm" data-rhythm="idle" aria-hidden="true">
+    <svg viewBox="0 0 1200 72" preserveAspectRatio="none" focusable="false"><path id="rhythm-path" pathLength="1" d="M0 46H1200"/></svg>
+  </div>
+
+  <p class="verdict" id="verdict" aria-live="polite">Connecting to the monitor…</p>
+  <p class="meta"><span id="updated"></span><span id="refresh"></span></p>
+  <p class="problem" id="problem" role="alert" hidden></p>
+
+  <div class="columns" aria-hidden="true">
+    <span>Check</span>
+    <span id="range-label">Last 1 hour</span>
+    <span>Now</span>
+  </div>
+  <ul class="channels" id="channels"></ul>
+</main>
+
+<script nonce="{{NONCE}}">
+(() => {
+  "use strict";
+
+  const SVG_NS = "http://www.w3.org/2000/svg";
+  const WIDTH = 600;   // sparkline coordinate space
+  const HEIGHT = 56;
+  const $ = (id) => document.getElementById(id);
+
+  const app = {
+    hours: 1,
+    paused: false,
+    timer: null,
+    status: null,
+    history: null,
+    statusAt: 0,        // performance.now() when the status arrived
+    historyAt: 0,
+    failures: 0,
+    lastRhythm: "",
+    rows: new Map(),
+  };
+
+  try {
+    const saved = Number(window.localStorage.getItem("pulse.hours"));
+    if ([1, 6, 24].includes(saved)) app.hours = saved;
+  } catch (_) { /* storage may be blocked: the default is fine */ }
+
+  /* ---------- helpers ---------- */
+
+  async function getJson(url) {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 8000);
+    try {
+      const response = await fetch(url, { cache: "no-store", signal: controller.signal });
+      if (!response.ok) throw new Error("HTTP " + response.status);
+      return await response.json();
+    } finally {
+      clearTimeout(timeout);
+    }
+  }
+
+  function ago(seconds) {
+    const s = Math.max(0, Math.round(seconds));
+    if (s < 60) return s + " s ago";
+    if (s < 3600) return Math.round(s / 60) + " min ago";
+    if (s < 86400) return Math.round(s / 3600) + " h ago";
+    return Math.round(s / 86400) + " d ago";
+  }
+
+  function clock(epochSeconds) {
+    return new Date(epochSeconds * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  }
+
+  function el(tag, className, text) {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined) node.textContent = text;
+    return node;
+  }
+
+  function svg(tag, attrs) {
+    const node = document.createElementNS(SVG_NS, tag);
+    for (const [key, value] of Object.entries(attrs || {})) node.setAttribute(key, value);
+    return node;
+  }
+
+  /* ---------- the rhythm line in the masthead ---------- */
+
+  const BEAT = "l30 0 q8 -9 16 0 l14 0 l5 6 l8 -40 l8 52 l5 -18 l14 0 q12 -14 24 0";
+
+  function rhythmPath(kind) {
+    if (kind === "flat" || kind === "idle") return "M0 46H1200";
+    let d = "M0 46";
+    if (kind === "irregular") {
+      const gaps = [10, 70, 24, 96, 14, 52, 120, 18, 64];
+      for (const gap of gaps) d += "l" + gap + " 0" + BEAT;
+    } else {
+      for (let i = 0; i < 9; i++) d += BEAT + "l20 0";
+    }
+    return d + "H1200";
+  }
+
+  function setRhythm(kind) {
+    const box = $("rhythm");
+    box.dataset.rhythm = kind;
+    if (kind === app.lastRhythm) return;
+    app.lastRhythm = kind;
+    const path = $("rhythm-path");
+    path.setAttribute("d", rhythmPath(kind));
+    path.classList.remove("draw");
+    void path.getBoundingClientRect();   // restart the draw-in animation
+    path.classList.add("draw");
+  }
+
+  /* ---------- sparkline ---------- */
+
+  function drawStrip(box, info, history) {
+    box.replaceChildren();
+    const root = svg("svg", { viewBox: "0 0 " + WIDTH + " " + HEIGHT, preserveAspectRatio: "none", focusable: "false" });
+    box.appendChild(root);
+    if (!history || !history.points || history.points.length === 0) return;
+
+    const from = history.from;
+    const span = Math.max(history.to - history.from, 1);
+    const bucketWidth = Math.max((history.bucket_seconds / span) * WIDTH, 2);
+    const xOf = (t) => ((t - from) / span) * WIDTH;
+
+    // System checks are percentages (fixed 0-100 scale). Latency charts zoom in on the data and only
+    // draw the limit line when it is close enough to matter, so a 2000 ms limit never flattens a 180 ms line.
+    let top = 100;
+    let showLimit = Boolean(info.limit);
+    if (info.kind !== "system") {
+      const peak = Math.max(1, ...history.points.map((p) => p.v || 0));
+      top = peak * 1.3;
+      showLimit = Boolean(info.limit) && info.limit <= peak * 3;
+      if (showLimit) top = Math.max(top, info.limit * 1.15);
+    }
+    const yOf = (v) => HEIGHT - 4 - (Math.min(v, top) / top) * (HEIGHT - 8);
+
+    for (const p of history.points) {
+      if (!p.ok) root.appendChild(svg("rect", { class: "band", x: xOf(p.t).toFixed(1), y: 0, width: bucketWidth.toFixed(1), height: HEIGHT }));
+    }
+    if (showLimit) {
+      const y = yOf(info.limit).toFixed(1);
+      root.appendChild(svg("line", { class: "limit", x1: 0, x2: WIDTH, y1: y, y2: y }));
+    }
+
+    let d = "";
+    let pen = false;
+    for (const p of history.points) {
+      if (p.v === null || p.v === undefined) { pen = false; continue; }
+      d += (pen ? "L" : "M") + xOf(p.t).toFixed(1) + " " + yOf(p.v).toFixed(1);
+      pen = true;
+    }
+    if (d) root.appendChild(svg("path", { class: "line", d }));
+  }
+
+  /* ---------- rows ---------- */
+
+  function buildRow(info) {
+    const li = el("li", "channel");
+    const who = el("div", "who");
+    const name = el("span", "name");
+    const badge = el("span", "badge");
+    const note = el("span", "note");
+    who.append(name, badge, note);
+    const strip = el("div", "strip");
+    const reading = el("div", "reading");
+    const num = el("span", "num");
+    const unit = el("span", "unit");
+    const uptime = el("span", "uptime");
+    reading.append(num, unit, uptime);
+    li.append(who, strip, reading);
+    return { li, name, badge, note, strip, num, unit, uptime };
+  }
+
+  function describe(check, threshold) {
+    const age = check.checked_at === null ? null : app.status.generated_at - check.checked_at;
+    if (check.state === "pending") return { state: "pending", label: "Waiting for the first check", note: "" };
+    if (check.stale) {
+      return { state: "pending", label: "No recent data", note: "Last result came " + ago(age + elapsed()) + "." };
+    }
+    if (check.state === "down") {
+      return { state: "down", label: "Down since " + clock(check.incident_started_at), note: check.detail };
+    }
+    if (check.state === "degraded") {
+      return { state: "degraded", label: "Failing, " + check.consecutive_failures + " of " + threshold + " before an alert", note: check.detail };
+    }
+    return { state: "ok", label: "OK", note: check.detail };
+  }
+
+  function elapsed() { return (performance.now() - app.statusAt) / 1000; }
+
+  function renderRows() {
+    const list = $("channels");
+    const { checks, failure_threshold: threshold } = app.status;
+    const seen = new Set();
+
+    if (checks.length === 0) {
+      list.replaceChildren(el("li", "empty", "Nothing is being monitored yet. Enable the system checks or add an HTTP target in config.yaml."));
+      app.rows.clear();
+      return;
+    }
+    if (list.querySelector(".empty")) list.replaceChildren();
+
+    for (const check of checks) {
+      seen.add(check.id);
+      let row = app.rows.get(check.id);
+      if (!row) {
+        row = buildRow(check);
+        app.rows.set(check.id, row);
+        list.appendChild(row.li);
+      }
+      const view = describe(check, threshold);
+      row.li.dataset.state = view.state;
+      row.name.textContent = check.name;
+      row.badge.textContent = view.label;
+      row.note.textContent = view.note;
+      row.note.hidden = !view.note;
+
+      if (check.value === null || check.value === undefined || view.state === "pending") {
+        row.num.textContent = "–";
+        row.unit.textContent = "";
+      } else if (check.kind === "system") {
+        row.num.textContent = check.value.toFixed(1);
+        row.unit.textContent = "%";
+      } else {
+        row.num.textContent = String(Math.round(check.value));
+        row.unit.textContent = "ms";
+      }
+      row.uptime.textContent = check.uptime_percent === null ? "No data yet" : check.uptime_percent.toFixed(2) + "% up, last 24 h";
+
+      const history = app.history && app.history.series ? app.history.series[check.id] : null;
+      drawStrip(row.strip, check, history ? { ...app.history, points: history } : null);
+    }
+    for (const [id, row] of app.rows) {
+      if (!seen.has(id)) { row.li.remove(); app.rows.delete(id); }
+    }
+  }
+
+  function renderHeader() {
+    const { host, checks } = app.status;
+    $("host").textContent = host;
+
+    const live = checks.filter((c) => c.state !== "pending" && !c.stale);
+    const down = live.filter((c) => c.state === "down").length;
+    const failing = live.filter((c) => c.state === "degraded").length;
+    const quiet = checks.length - live.length;
+
+    let verdict, rhythm, tag;
+    if (checks.length === 0) { verdict = "Nothing to show yet."; rhythm = "idle"; tag = "…"; }
+    else if (down > 0) { verdict = down === 1 ? "1 check is down." : down + " checks are down."; rhythm = "flat"; tag = "DOWN"; }
+    else if (failing > 0) { verdict = failing === 1 ? "1 check is failing, no alert sent yet." : failing + " checks are failing, no alert sent yet."; rhythm = "irregular"; tag = "WARN"; }
+    else if (quiet === checks.length) { verdict = "Waiting for the first results."; rhythm = "idle"; tag = "…"; }
+    else if (quiet > 0) { verdict = "Everything that reported is healthy. " + quiet + " check" + (quiet === 1 ? " has" : "s have") + " no recent data."; rhythm = "regular"; tag = "OK"; }
+    else { verdict = "Everything is running normally."; rhythm = "regular"; tag = "OK"; }
+
+    $("verdict").textContent = verdict;
+    $("refresh").textContent = "Refreshes every " + app.status.refresh_seconds + " s";
+    $("range-label").textContent = "Last " + (app.hours === 1 ? "1 hour" : app.hours + " hours");
+    document.title = tag + " | " + host + " | Pulse";
+    setRhythm(rhythm);
+  }
+
+  function renderClock() {
+    if (!app.status) return;
+    $("updated").textContent = "Updated " + ago(elapsed());
+  }
+
+  function render() {
+    renderHeader();
+    renderRows();
+    renderClock();
+  }
+
+  /* ---------- polling ---------- */
+
+  async function refresh() {
+    clearTimeout(app.timer);
+    try {
+      const status = await getJson("/api/status");
+      app.status = status;
+      app.statusAt = performance.now();
+      if (!app.history || performance.now() - app.historyAt > 15000 || app.history.hours !== app.hours) {
+        app.history = await getJson("/api/history?hours=" + app.hours);
+        app.historyAt = performance.now();
+      }
+      app.failures = 0;
+      $("problem").hidden = true;
+      render();
+    } catch (error) {
+      app.failures += 1;
+      const retry = app.status ? app.status.refresh_seconds : 5;
+      $("problem").textContent = "Can't reach the monitor (" + error.message + "). Retrying every " + retry + " s. Check that vps-pulse-monitor is still running.";
+      $("problem").hidden = false;
+    }
+    schedule();
+  }
+
+  function schedule() {
+    clearTimeout(app.timer);
+    if (app.paused || document.hidden) return;
+    const seconds = app.status ? app.status.refresh_seconds : 5;
+    app.timer = setTimeout(refresh, seconds * 1000);
+  }
+
+  /* ---------- controls ---------- */
+
+  function selectHours(hours) {
+    app.hours = hours;
+    try { window.localStorage.setItem("pulse.hours", String(hours)); } catch (_) { /* optional */ }
+    for (const button of document.querySelectorAll("[data-hours]")) {
+      button.setAttribute("aria-pressed", String(Number(button.dataset.hours) === hours));
+    }
+    if (app.status) { app.history = null; refresh(); }
+  }
+
+  for (const button of document.querySelectorAll("[data-hours]")) {
+    button.addEventListener("click", () => selectHours(Number(button.dataset.hours)));
+  }
+  $("pause").addEventListener("click", () => {
+    app.paused = !app.paused;
+    $("pause").textContent = app.paused ? "Resume updates" : "Pause updates";
+    if (app.paused) clearTimeout(app.timer); else refresh();
+  });
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) clearTimeout(app.timer); else if (!app.paused) refresh();
+  });
+
+  setInterval(renderClock, 1000);
+  selectHours(app.hours);
+  refresh();
+})();
+</script>
+</body>
+</html>

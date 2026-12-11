@@ -1,0 +1,66 @@
+# vps-pulse-monitor - Created by : @Nathan
+#
+# Requires a Linux host and Docker Compose v2.24+.
+# Before the first start:
+#   cp config.example.yaml config.yaml   (must exist, otherwise Docker creates a *folder* with that name)
+#   cp .env.example .env                 (put your real tokens here)
+
+name: vps-pulse-monitor
+
+services:
+  pulse:
+    build:
+      context: .
+    image: vps-pulse-monitor:latest
+    container_name: vps-pulse-monitor
+    restart: unless-stopped
+
+    # tini as PID 1: forwards SIGTERM and reaps zombie processes.
+    init: true
+    # Time allowed for the graceful shutdown before Docker sends SIGKILL.
+    stop_grace_period: 20s
+
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      PULSE_DATABASE_PATH: /data/pulse.db
+      PULSE_DISK_PATH: /hostfs          # host root filesystem, mounted read-only below
+      PULSE_PROCFS_PATH: /host/proc     # host /proc, mounted read-only below
+      PULSE_WEB_HOST: 0.0.0.0           # listen inside the container; the host side stays on 127.0.0.1 (ports below)
+
+    # Dashboard: http://localhost:8787 on the VPS itself.
+    # Keep "127.0.0.1:" in front. Without it Docker publishes the port to the whole internet.
+    # To view it from your own computer, use an SSH tunnel (see README).
+    ports:
+      - "127.0.0.1:8787:8787"
+
+    volumes:
+      - ./config.yaml:/app/config.yaml:ro
+      - pulse-data:/data
+      # Read-only view of the host, so disk and CPU/RAM numbers describe the VPS, not the container.
+      # Want to expose less? Replace the first line with a single file, e.g. /etc/hostname:/hostfs:ro
+      - /:/hostfs:ro,rslave
+      - /proc:/host/proc:ro
+
+    # Container hardening
+    read_only: true
+    tmpfs:
+      - /tmp:size=8m,mode=1777
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
+    # The monitor is tiny; keep it from ever becoming the problem.
+    mem_limit: 128m
+    cpus: 0.5
+
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  pulse-data:

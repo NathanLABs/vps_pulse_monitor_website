@@ -1,0 +1,18 @@
+.git
+.gitignore
+.dockerignore
+
+# Never send secrets or local state to the Docker daemon
+config.yaml
+.env
+*.db
+*.sqlite
+*.log
+
+__pycache__/
+*.pyc
+venv/
+.venv/
+
+README.md
+docker-compose.yml

@@ -1,0 +1,26 @@
+# vps-pulse-monitor - Created by : @Nathan
+
+# --- Secrets & local configuration (NEVER commit these) ---
+config.yaml
+.env
+
+# --- Runtime data ---
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+*.log
+data/
+
+# --- Python ---
+__pycache__/
+*.py[cod]
+venv/
+.venv/
+
+# --- Editors / OS ---
+.idea/
+.vscode/
+.DS_Store

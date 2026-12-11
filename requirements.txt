@@ -1,0 +1,7 @@
+# vps-pulse-monitor - Created by : @Nathan
+# "~=" means "compatible release": bug-fix and minor updates are allowed,
+# the next major version (which may break things) is not.
+aiohttp~=3.12
+aiosqlite~=0.21
+psutil~=7.0
+PyYAML~=6.0

@@ -1,0 +1,94 @@
+# =============================================================================
+# vps-pulse-monitor - configuration template
+# Created by : @Nathan
+#
+#   1. cp config.example.yaml config.yaml      (config.yaml is git-ignored)
+#   2. Edit config.yaml for your server.
+#   3. Keep REAL tokens in environment variables / .env, not in this file:
+#        PULSE_TELEGRAM_BOT_TOKEN, PULSE_TELEGRAM_CHAT_ID, PULSE_DISCORD_WEBHOOK_URL
+#      An environment variable always wins over the value written here.
+#   4. Validate:  python -m src.main --check-config
+# =============================================================================
+
+general:
+  # Name shown in alerts. Leave empty to use the machine's hostname.
+  host_label: "my-vps"
+  # Seconds between check cycles (minimum 5).
+  check_interval_seconds: 30
+  # DEBUG | INFO | WARNING | ERROR | CRITICAL
+  log_level: "INFO"
+  # SQLite file for check history and alert state. (Docker overrides this to /data/pulse.db)
+  database_path: "data/pulse.db"
+  # Check history older than this many days is deleted automatically.
+  history_retention_days: 7
+
+system:
+  # Set to false if you only want HTTP uptime checks.
+  enabled: true
+  # Filesystem path whose disk usage is measured. (Docker overrides this to /hostfs)
+  disk_path: "/"
+  # Advanced: custom /proc location. Leave empty on a normal Linux host. (Docker sets /host/proc)
+  procfs_path: ""
+  # A check "fails" when usage is at or above its threshold (in percent, 1-100).
+  thresholds:
+    cpu_percent: 90
+    ram_percent: 90
+    disk_percent: 90
+
+http:
+  # Timeout used by targets that do not set their own 'timeout_seconds'.
+  default_timeout_seconds: 10
+  targets:
+    - name: "Main website"            # must be unique
+      url: "https://example.com"
+      method: "GET"                   # GET or HEAD
+      expected_status: [200]          # any of these status codes counts as healthy
+      timeout_seconds: 10
+      max_latency_ms: 2000            # optional: slower than this counts as a failure
+      verify_tls: true                # keep true unless you really use a self-signed certificate
+
+    - name: "API health endpoint"
+      url: "https://api.example.com/health"
+      method: "GET"
+      expected_status: [200, 204]
+      max_latency_ms: 1500
+
+web:
+  # Local dashboard: open http://localhost:8787 in your browser while the monitor is running.
+  enabled: true
+  # 127.0.0.1 = only this computer can open it (safe default).
+  # Do not change this to 0.0.0.0 unless you know why: the dashboard has no login.
+  host: "127.0.0.1"
+  port: 8787
+  # How often the page asks for fresh data (seconds, 2-300).
+  refresh_seconds: 5
+  # Extra host names allowed in the browser address bar, e.g. behind a reverse proxy.
+  # Example: ["pulse.example.com"]. Leave empty for plain localhost use.
+  allowed_hosts: []
+
+alerts:
+  # Consecutive failed checks required before the first alert (filters short spikes).
+  failure_threshold: 3
+  # While a problem continues, send a reminder at most once per this many seconds (minimum 60).
+  cooldown_seconds: 1800
+  # Send a "recovered" message when a problem that was alerted is fixed.
+  send_recovery: true
+
+notifiers:
+  # Retry policy for sending alerts: delay doubles after every failed attempt.
+  retry:
+    max_attempts: 5
+    base_delay_seconds: 1.0
+    max_delay_seconds: 30.0
+
+  telegram:
+    enabled: false
+    # Create a bot with @BotFather. Prefer PULSE_TELEGRAM_BOT_TOKEN over writing it here.
+    bot_token: "YOUR_TELEGRAM_BOT_TOKEN"
+    # Your user/group chat id. Prefer PULSE_TELEGRAM_CHAT_ID.
+    chat_id: "YOUR_TELEGRAM_CHAT_ID"
+
+  discord:
+    enabled: false
+    # Channel settings -> Integrations -> Webhooks. Prefer PULSE_DISCORD_WEBHOOK_URL.
+    webhook_url: "https://discord.com/api/webhooks/YOUR_WEBHOOK_ID/YOUR_WEBHOOK_TOKEN"
